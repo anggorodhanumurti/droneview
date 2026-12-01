@@ -846,6 +846,7 @@ CMakeFiles/droneview.dir/src/frontend/menu.cpp.o: \
   /data/data/com.termux/files/home/frida/droneview-menu/dependencies/android-headers/KHR/khrplatform.h \
   /data/data/com.termux/files/home/frida/droneview-menu/include/app/platform/platform.h \
   /data/data/com.termux/files/home/frida/droneview-menu/include/droneview/backend.h \
+  /data/data/com.termux/files/home/frida/droneview-menu/include/droneview/line_backend.h \
   /data/data/com.termux/files/home/frida/droneview-menu/src/backend/soft_keyboard.h \
   /data/data/com.termux/files/home/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h \
   /data/data/com.termux/files/home/frida/droneview-menu/dependencies/imgui/imgui.h \
@@ -934,4 +935,5 @@ CMakeFiles/droneview.dir/src/frontend/menu.cpp.o: \
   /data/data/com.termux/files/home/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/c++/v1/__filesystem/u8path.h \
   /data/data/com.termux/files/home/frida/droneview-menu/dependencies/imgui-console/include/csys/system.inl \
   /data/data/com.termux/files/home/frida/droneview-menu/src/frontend/droidsans_ttf.inc \
-  /data/data/com.termux/files/home/frida/droneview-menu/src/frontend/icon_rgba.inc
+  /data/data/com.termux/files/home/frida/droneview-menu/src/frontend/icon_rgba.inc \
+  /data/data/com.termux/files/home/frida/droneview-menu/src/frontend/unixmod_logo_rgba.inc

@@ -15,6 +15,7 @@
 
 #include "app/platform/platform.h"
 #include "droneview/backend.h"
+#include "droneview/line_backend.h"
 
 #include "backend/soft_keyboard.h"
 
@@ -24,6 +25,7 @@
 
 #include "droidsans_ttf.inc"
 #include "icon_rgba.inc"
+#include "unixmod_logo_rgba.inc"
 
 namespace dv::frontend {
 namespace {
@@ -43,14 +45,20 @@ constexpr float kFovPresets[kFovPresetCount] = {40.0f, 60.0f, 80.0f};
 float g_ui_scale = 1.4f;
 float g_font_scale = 1.0f;
 constexpr float kFontPixelSize = 18.0f;
-constexpr float kFontSizeRatio = 0.028f;
-constexpr float kFontPixelMin = 22.0f;
+constexpr float kFontSizeRatio = 5.0f / 360.0f;
+constexpr float kFontSizeOffset = 10.0f;
+constexpr float kFontPixelMin = 20.0f;
 constexpr float kFontPixelMax = 38.0f;
 constexpr float kUiScaleBase = 13.0f;
 constexpr float kConsoleWidth = 600.0f;
 constexpr float kConsoleLogHeight = 220.0f;
 constexpr float kIconDisplaySize = 64.0f;
 constexpr float kIconDragThreshold = 4.0f;
+constexpr float kUnixModLogoDisplayWidth = 142.0f;
+constexpr float kUnixModLogoDisplayHeight = 34.0f;
+constexpr int kMainMenuItemCount = 6;
+constexpr int kEspPlayerItemCount = 10;
+constexpr int kEspMonsterItemCount = 5;
 bool g_collapsed = false;
 bool g_restore_position = false;
 float g_restore_x = 0.0f;
@@ -64,6 +72,7 @@ float g_icon_drag_start_y = 0.0f;
 float g_icon_window_start_x = 0.0f;
 float g_icon_window_start_y = 0.0f;
 GLuint g_icon_texture = 0;
+GLuint g_unixmod_logo_texture = 0;
 std::unique_ptr<ImGuiConsole> g_console;
 std::string g_ini_filename = "droneview.ini";
 std::string g_log_filename = "droneview_.txt";
@@ -100,6 +109,18 @@ std::deque<MenuEvent> g_menu_events;
 std::atomic<bool> g_control_menu_active{false};
 int g_control_menu_index = 0;
 std::string g_control_menu_status;
+
+std::atomic<bool> g_main_menu_active{false};
+int g_main_menu_index = 0;
+std::string g_main_menu_status;
+
+std::atomic<bool> g_esp_menu_active{false};
+int g_esp_menu_index = 0;
+int g_esp_menu_tab = 0;
+bool g_esp_player_enabled[kEspPlayerItemCount] = {};
+bool g_esp_monster_enabled[kEspMonsterItemCount] = {};
+bool g_minimap_enabled = false;
+bool g_draft_info_enabled = false;
 
 std::mutex g_rect_mutex;
 float g_menu_x = 0.0f;
@@ -268,6 +289,43 @@ void destroy_icon_texture() {
     }
 }
 
+void create_unixmod_logo_texture() {
+    if (g_unixmod_logo_texture != 0) {
+        return;
+    }
+    if (kUnixModLogoRgbaLen !=
+        static_cast<unsigned int>(kUnixModLogoWidth * kUnixModLogoHeight *
+                                  4)) {
+        app::platform::log_error("droneview", "logo: invalid RGBA size");
+        return;
+    }
+    glGenTextures(1, &g_unixmod_logo_texture);
+    if (g_unixmod_logo_texture == 0) {
+        app::platform::log_error("droneview", "logo: glGenTextures failed");
+        return;
+    }
+    glBindTexture(GL_TEXTURE_2D, g_unixmod_logo_texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kUnixModLogoWidth,
+                 kUnixModLogoHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 kUnixModLogoRgba);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    app::platform::log_info("droneview",
+                            "Themaphack logo texture created: %dx%d",
+                            kUnixModLogoWidth, kUnixModLogoHeight);
+}
+
+void destroy_unixmod_logo_texture() {
+    if (g_unixmod_logo_texture != 0) {
+        glDeleteTextures(1, &g_unixmod_logo_texture);
+        g_unixmod_logo_texture = 0;
+    }
+}
+
 bool control_menu_fov_selected() {
     return g_fov_index >= 0 && g_fov_index < kFovPresetCount;
 }
@@ -308,6 +366,47 @@ std::string trim_ascii(const std::string& value) {
     return value.substr(begin, end - begin);
 }
 
+void reset_menu_events() {
+    {
+        std::lock_guard<std::mutex> lock(g_menu_mutex);
+        g_menu_events.clear();
+    }
+    if (g_console) {
+        g_console->DeactivateInput();
+    }
+}
+
+void switch_to_main_menu() {
+    reset_menu_events();
+    g_control_menu_active.store(false, std::memory_order_relaxed);
+    g_esp_menu_active.store(false, std::memory_order_relaxed);
+    g_control_menu_index = 0;
+    g_control_menu_status.clear();
+    g_main_menu_active.store(true, std::memory_order_relaxed);
+}
+
+void switch_to_camera_menu() {
+    reset_menu_events();
+    g_main_menu_active.store(false, std::memory_order_relaxed);
+    g_esp_menu_active.store(false, std::memory_order_relaxed);
+    g_main_menu_index = 2;
+    g_main_menu_status.clear();
+    g_control_menu_index = 0;
+    g_control_menu_status.clear();
+    g_control_menu_active.store(true, std::memory_order_relaxed);
+}
+
+void switch_to_esp_menu() {
+    reset_menu_events();
+    g_main_menu_active.store(false, std::memory_order_relaxed);
+    g_control_menu_active.store(false, std::memory_order_relaxed);
+    g_main_menu_index = 0;
+    g_main_menu_status.clear();
+    g_esp_menu_tab = 0;
+    g_esp_menu_index = 0;
+    g_esp_menu_active.store(true, std::memory_order_relaxed);
+}
+
 void activate_control_menu_item(int index) {
     switch (index) {
         case 0:
@@ -335,17 +434,65 @@ void activate_control_menu_item(int index) {
                     : "Current FOV: game default (no preset selected)";
             break;
         case 5:
-            g_control_menu_active.store(false, std::memory_order_relaxed);
+            switch_to_main_menu();
             break;
         default:
             break;
     }
 }
 
+void activate_main_menu_item(int index) {
+    switch (index) {
+        case 0:
+            switch_to_esp_menu();
+            break;
+        case 1:
+            g_minimap_enabled = !g_minimap_enabled;
+            g_main_menu_status.clear();
+            break;
+        case 2:
+            switch_to_camera_menu();
+            break;
+        case 3:
+            g_draft_info_enabled = !g_draft_info_enabled;
+            g_main_menu_status.clear();
+            break;
+        case 4:
+            g_main_menu_status = "Save: not implemented yet";
+            break;
+        case 5:
+            g_main_menu_status = "Load: not implemented yet";
+            break;
+        default:
+            break;
+    }
+}
+
+int esp_item_count() {
+    return g_esp_menu_tab == 0 ? kEspPlayerItemCount : kEspMonsterItemCount;
+}
+
+void activate_esp_menu_item(int index) {
+    const int count = esp_item_count();
+    if (index == count) {
+        switch_to_main_menu();
+        return;
+    }
+    if (index < 0 || index >= count) {
+        return;
+    }
+    if (g_esp_menu_tab == 0) {
+        g_esp_player_enabled[index] = !g_esp_player_enabled[index];
+    } else {
+        g_esp_monster_enabled[index] = !g_esp_monster_enabled[index];
+    }
+}
+
 enum class MenuIndicator { None, Radio, Toggle };
 
-void draw_control_menu_row(int index, const char* text, bool selected,
-                           MenuIndicator indicator, bool on) {
+void draw_menu_row(const char* id_prefix, int index, const char* text,
+                   bool selected, MenuIndicator indicator, bool on,
+                   int* selected_index, void (*activate)(int)) {
     const float row_height = ImGui::GetTextLineHeight();
     const float font_size = ImGui::GetFontSize();
     const ImVec4 selected_text(240.0f / 255.0f, 248.0f / 255.0f,
@@ -360,8 +507,8 @@ void draw_control_menu_row(int index, const char* text, bool selected,
     const std::string prefix(static_cast<std::size_t>(spaces), ' ');
 
     char label[192];
-    std::snprintf(label, sizeof(label), "%s%s###drone_control_%d",
-                  prefix.c_str(), text, index);
+    std::snprintf(label, sizeof(label), "%s%s###%s_%d", prefix.c_str(), text,
+                  id_prefix, index);
 
     const ImVec2 text_pos = ImGui::GetCursorScreenPos();
     const float row_right =
@@ -410,8 +557,8 @@ void draw_control_menu_row(int index, const char* text, bool selected,
     }
 
     if (clicked) {
-        g_control_menu_index = index;
-        activate_control_menu_item(index);
+        *selected_index = index;
+        activate(index);
     }
 }
 
@@ -463,7 +610,7 @@ void process_control_menu_events() {
                 activate_control_menu_item(g_control_menu_index);
                 break;
             case ImGuiKey_Escape:
-                g_control_menu_active.store(false, std::memory_order_relaxed);
+                switch_to_main_menu();
                 break;
             default:
                 break;
@@ -471,12 +618,182 @@ void process_control_menu_events() {
     }
 }
 
-bool handle_control_menu_line(const std::string& line) {
-    if (!g_control_menu_active.load(std::memory_order_relaxed)) {
+void process_main_menu_events() {
+    std::deque<MenuEvent> events;
+    {
+        std::lock_guard<std::mutex> lock(g_menu_mutex);
+        events.swap(g_menu_events);
+    }
+    for (const MenuEvent& event : events) {
+        if (!g_main_menu_active.load(std::memory_order_relaxed)) {
+            break;
+        }
+        if (event.type == MenuEventType::Char) {
+            const unsigned int c = event.codepoint;
+            if (c == 'k' || c == 'K') {
+                g_main_menu_index =
+                    (g_main_menu_index + kMainMenuItemCount - 1) %
+                    kMainMenuItemCount;
+            } else if (c == 'j' || c == 'J') {
+                g_main_menu_index =
+                    (g_main_menu_index + 1) % kMainMenuItemCount;
+            } else if (c == 'q' || c == 'Q') {
+                minimize_overlay();
+            } else if (c == ' ' || c == '\r' || c == '\n') {
+                activate_main_menu_item(g_main_menu_index);
+            } else if (c >= '1' &&
+                       c < static_cast<unsigned int>('1' + kMainMenuItemCount)) {
+                g_main_menu_index = static_cast<int>(c - '1');
+            }
+            continue;
+        }
+        switch (event.key) {
+            case ImGuiKey_UpArrow:
+                g_main_menu_index =
+                    (g_main_menu_index + kMainMenuItemCount - 1) %
+                    kMainMenuItemCount;
+                break;
+            case ImGuiKey_DownArrow:
+                g_main_menu_index =
+                    (g_main_menu_index + 1) % kMainMenuItemCount;
+                break;
+            case ImGuiKey_Home:
+                g_main_menu_index = 0;
+                break;
+            case ImGuiKey_End:
+                g_main_menu_index = kMainMenuItemCount - 1;
+                break;
+            case ImGuiKey_Enter:
+            case ImGuiKey_KeyPadEnter:
+            case ImGuiKey_Space:
+                activate_main_menu_item(g_main_menu_index);
+                break;
+            case ImGuiKey_Escape:
+                minimize_overlay();
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+void process_esp_menu_events() {
+    std::deque<MenuEvent> events;
+    {
+        std::lock_guard<std::mutex> lock(g_menu_mutex);
+        events.swap(g_menu_events);
+    }
+    const int count = esp_item_count();
+    const int total = count + 1;
+    if (g_esp_menu_index >= total) {
+        g_esp_menu_index = 0;
+    }
+    for (const MenuEvent& event : events) {
+        if (!g_esp_menu_active.load(std::memory_order_relaxed)) {
+            break;
+        }
+        if (event.type == MenuEventType::Char) {
+            const unsigned int c = event.codepoint;
+            if (c == 'k' || c == 'K') {
+                g_esp_menu_index = (g_esp_menu_index + total - 1) % total;
+            } else if (c == 'j' || c == 'J') {
+                g_esp_menu_index = (g_esp_menu_index + 1) % total;
+            } else if (c == 'q' || c == 'Q') {
+                minimize_overlay();
+            } else if (c == ' ' || c == '\r' || c == '\n') {
+                activate_esp_menu_item(g_esp_menu_index);
+            } else if (c == '0') {
+                g_esp_menu_index = count;
+            } else if (c >= '1' && c <= '9') {
+                const int item = static_cast<int>(c - '1');
+                if (item < count) {
+                    g_esp_menu_index = item;
+                }
+            }
+            continue;
+        }
+        switch (event.key) {
+            case ImGuiKey_UpArrow:
+                g_esp_menu_index = (g_esp_menu_index + total - 1) % total;
+                break;
+            case ImGuiKey_DownArrow:
+                g_esp_menu_index = (g_esp_menu_index + 1) % total;
+                break;
+            case ImGuiKey_LeftArrow:
+            case ImGuiKey_RightArrow:
+                g_esp_menu_tab = g_esp_menu_tab == 0 ? 1 : 0;
+                g_esp_menu_index = 0;
+                break;
+            case ImGuiKey_Home:
+                g_esp_menu_index = 0;
+                break;
+            case ImGuiKey_End:
+                g_esp_menu_index = count;
+                break;
+            case ImGuiKey_Enter:
+            case ImGuiKey_KeyPadEnter:
+            case ImGuiKey_Space:
+                activate_esp_menu_item(g_esp_menu_index);
+                break;
+            case ImGuiKey_Escape:
+                switch_to_main_menu();
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+bool handle_menu_line(const std::string& line) {
+    const bool main_active =
+        g_main_menu_active.load(std::memory_order_relaxed);
+    const bool esp_active =
+        g_esp_menu_active.load(std::memory_order_relaxed);
+    const bool camera_active =
+        g_control_menu_active.load(std::memory_order_relaxed);
+    if (!main_active && !esp_active && !camera_active) {
         return false;
     }
     const std::string command = trim_ascii(line);
     if (command.empty()) {
+        return false;
+    }
+    if (command == "q" || command == "Q") {
+        minimize_overlay();
+        return true;
+    }
+    if (main_active) {
+        if (command.size() == 1 && command[0] >= '1' &&
+            command[0] < static_cast<char>('1' + kMainMenuItemCount)) {
+            const int item = static_cast<int>(command[0] - '1');
+            g_main_menu_index = item;
+            activate_main_menu_item(item);
+            return true;
+        }
+        return false;
+    }
+    if (esp_active) {
+        if (command == "0") {
+            g_esp_menu_index = esp_item_count();
+            activate_esp_menu_item(g_esp_menu_index);
+            return true;
+        }
+        const int count = esp_item_count();
+        bool numeric = !command.empty();
+        int value = 0;
+        for (char ch : command) {
+            if (ch < '0' || ch > '9') {
+                numeric = false;
+                break;
+            }
+            value = value * 10 + (ch - '0');
+        }
+        if (numeric && value >= 1 && value <= count) {
+            const int item = value - 1;
+            g_esp_menu_index = item;
+            activate_esp_menu_item(item);
+            return true;
+        }
         return false;
     }
     if (command == "0") {
@@ -488,10 +805,6 @@ bool handle_control_menu_line(const std::string& line) {
         const int item = static_cast<int>(command[0] - '1');
         g_control_menu_index = item;
         activate_control_menu_item(item);
-        return true;
-    }
-    if (command == "q" || command == "Q") {
-        minimize_overlay();
         return true;
     }
     return false;
@@ -512,7 +825,7 @@ void draw_control_menu() {
         "3. FOV: Wide",
         "4. FOV: Birdeye",
         "5. Show Backend Status",
-        "0. Exit Menu",
+        "0. Back to Main Menu",
     };
 
     for (int i = 0; i < 6; ++i) {
@@ -525,15 +838,17 @@ void draw_control_menu() {
             std::snprintf(row_text, sizeof(row_text), "%s", kLabels[i]);
         }
         if (i == 0) {
-            draw_control_menu_row(i, row_text, selected, MenuIndicator::Toggle,
-                                  g_enabled);
+            draw_menu_row("drone_control", i, row_text, selected,
+                          MenuIndicator::Toggle, g_enabled,
+                          &g_control_menu_index, activate_control_menu_item);
         } else if (i >= 1 && i <= kFovPresetCount) {
-            draw_control_menu_row(i, row_text, selected,
-                                  MenuIndicator::Radio,
-                                  g_fov_index == i - 1);
+            draw_menu_row("drone_control", i, row_text, selected,
+                          MenuIndicator::Radio, g_fov_index == i - 1,
+                          &g_control_menu_index, activate_control_menu_item);
         } else {
-            draw_control_menu_row(i, row_text, selected, MenuIndicator::None,
-                                  false);
+            draw_menu_row("drone_control", i, row_text, selected,
+                          MenuIndicator::None, false, &g_control_menu_index,
+                          activate_control_menu_item);
         }
     }
 
@@ -550,7 +865,136 @@ void draw_control_menu() {
         ImGui::TextWrapped("%s", g_control_menu_status.c_str());
     }
     ImGui::Separator();
-    ImGui::TextColored(dim, "enter select  1-5 jump  0 exit  q minimize");
+    ImGui::TextColored(dim, "enter select  1-5 jump  0 back  q minimize");
+}
+
+void draw_esp_menu() {
+    const ImVec4 accent(0.62f, 0.48f, 1.0f, 1.0f);
+    const ImVec4 dim(0.62f, 0.62f, 0.62f, 1.0f);
+    const ImVec4 tab_active(0.259f, 0.588f, 0.980f, 0.31f);
+    const ImVec4 tab_active_text(0.941f, 0.973f, 1.0f, 1.0f);
+
+    ImGui::TextColored(accent, "ESP");
+    ImGui::TextDisabled("Numbered menu - keyboard or tap");
+    ImGui::Separator();
+
+    for (int t = 0; t < 2; ++t) {
+        if (t > 0) {
+            ImGui::SameLine();
+        }
+        const bool active_tab = g_esp_menu_tab == t;
+        if (active_tab) {
+            ImGui::PushStyleColor(ImGuiCol_Button, tab_active);
+            ImGui::PushStyleColor(ImGuiCol_Text, tab_active_text);
+        }
+        if (ImGui::Button(t == 0 ? "ESP Player" : "ESP Monster")) {
+            if (g_esp_menu_tab != t) {
+                g_esp_menu_tab = t;
+                g_esp_menu_index = 0;
+            }
+        }
+        if (active_tab) {
+            ImGui::PopStyleColor(2);
+        }
+    }
+    ImGui::Separator();
+
+    static const char* const kPlayerLabels[] = {
+        "1. Line",
+        "2. Hero",
+        "3. Box",
+        "4. Name",
+        "5. Health",
+        "6. Distance",
+        "7. Icon",
+        "8. Player CD Skill",
+        "9. Player CD Spell",
+        "10. Player Alert",
+    };
+    static const char* const kMonsterLabels[] = {
+        "1. Monster Name",
+        "2. Monster Box",
+        "3. Monster Health",
+        "4. Monster Hp number",
+        "5. Monster Alert",
+    };
+
+    const bool player_tab = g_esp_menu_tab == 0;
+    const int count = player_tab ? kEspPlayerItemCount : kEspMonsterItemCount;
+    const char* const* labels = player_tab ? kPlayerLabels : kMonsterLabels;
+    const bool* enabled = player_tab ? g_esp_player_enabled : g_esp_monster_enabled;
+
+    for (int i = 0; i < count; ++i) {
+        const bool selected = i == g_esp_menu_index;
+        char row_text[160];
+        if (enabled[i]) {
+            std::snprintf(row_text, sizeof(row_text), "%s ON", labels[i]);
+        } else {
+            std::snprintf(row_text, sizeof(row_text), "%s", labels[i]);
+        }
+        draw_menu_row("esp_menu", i, row_text, selected, MenuIndicator::Toggle,
+                      enabled[i], &g_esp_menu_index, activate_esp_menu_item);
+    }
+
+    draw_menu_row("esp_menu", count, "0. Back to Main Menu",
+                  g_esp_menu_index == count, MenuIndicator::None, false,
+                  &g_esp_menu_index, activate_esp_menu_item);
+
+    ImGui::Separator();
+    ImGui::TextColored(dim, "j/k move  1-9 jump  0 back  q minimize");
+}
+
+void draw_unixmod_logo() {
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    if (g_unixmod_logo_texture != 0) {
+        ImGui::Image(
+            reinterpret_cast<ImTextureID>(
+                static_cast<intptr_t>(g_unixmod_logo_texture)),
+            ImVec2(kUnixModLogoDisplayWidth, kUnixModLogoDisplayHeight));
+    } else {
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            pos, ImVec2(pos.x + kUnixModLogoDisplayWidth,
+                        pos.y + kUnixModLogoDisplayHeight),
+            IM_COL32(54, 133, 227, 255));
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(pos.x + 12.0f, pos.y + 4.0f),
+            IM_COL32(255, 255, 215, 255), "Themaphack");
+        ImGui::Dummy(
+            ImVec2(kUnixModLogoDisplayWidth, kUnixModLogoDisplayHeight));
+    }
+}
+
+void draw_main_menu() {
+    const ImVec4 dim(0.62f, 0.62f, 0.62f, 1.0f);
+
+    draw_unixmod_logo();
+    ImGui::Separator();
+
+    static const char* const kLabels[] = {
+        "1. ESP",
+        "2. Minimap",
+        "3. Camera",
+        "4. Draft Info",
+        "5. Save",
+        "6. Load",
+    };
+
+    for (int i = 0; i < kMainMenuItemCount; ++i) {
+        const bool selected = i == g_main_menu_index;
+        char row_text[160];
+        std::snprintf(row_text, sizeof(row_text), "%s", kLabels[i]);
+
+        draw_menu_row("main_menu", i, row_text, selected,
+                      MenuIndicator::None, false, &g_main_menu_index,
+                      activate_main_menu_item);
+    }
+
+    ImGui::Separator();
+    if (!g_main_menu_status.empty()) {
+        ImGui::TextWrapped("%s", g_main_menu_status.c_str());
+    }
+    ImGui::Separator();
+    ImGui::TextColored(dim, "enter select  1-6 jump  q minimize");
 }
 
 void draw_menu() {
@@ -669,9 +1113,10 @@ void draw_menu() {
                              ImGuiWindowFlags_NoCollapse |
                              ImGuiWindowFlags_AlwaysAutoResize;
 
-    const char* window_title = "Drone Console";
+    const char* window_id = "Drone Console";
+    const char* window_title = "TMH 2 | themaphack.com";
 
-    if (!ImGui::Begin(window_title, nullptr, flags)) {
+    if (!ImGui::Begin(window_id, nullptr, flags)) {
         ImGui::End();
         return;
     }
@@ -707,7 +1152,22 @@ void draw_menu() {
     if (!g_collapsed) {
         ImGui::Separator();
 
-        if (g_control_menu_active.load(std::memory_order_relaxed)) {
+        if (g_main_menu_active.load(std::memory_order_relaxed)) {
+            if (g_console) {
+                const bool focus = consume_console_focus_request();
+                const bool blur = consume_console_blur_request();
+                if (focus) {
+                    g_console->RequestInputFocus();
+                } else if (blur) {
+                    g_console->DeactivateInput();
+                }
+                g_console->DrawInputBar();
+                record_console_input_rect();
+            }
+            process_main_menu_events();
+            ImGui::Separator();
+            draw_main_menu();
+        } else if (g_control_menu_active.load(std::memory_order_relaxed)) {
             clear_console_input_rect();
             if (g_console) {
                 const bool focus = consume_console_focus_request();
@@ -723,6 +1183,22 @@ void draw_menu() {
             process_control_menu_events();
             ImGui::Separator();
             draw_control_menu();
+        } else if (g_esp_menu_active.load(std::memory_order_relaxed)) {
+            clear_console_input_rect();
+            if (g_console) {
+                const bool focus = consume_console_focus_request();
+                const bool blur = consume_console_blur_request();
+                if (focus) {
+                    g_console->RequestInputFocus();
+                } else if (blur) {
+                    g_console->DeactivateInput();
+                }
+                g_console->DrawInputBar();
+                record_console_input_rect();
+            }
+            process_esp_menu_events();
+            ImGui::Separator();
+            draw_esp_menu();
         } else if (g_console) {
             const bool focus = consume_console_focus_request();
             const bool blur = consume_console_blur_request();
@@ -786,7 +1262,8 @@ bool rebuild_font_at(float pixel_size) {
 
 void configure_ui_for_display(int width, int height) {
     const float min_dim = static_cast<float>(std::min(width, height));
-    float pixel_size = std::round(min_dim * kFontSizeRatio);
+    float pixel_size =
+        std::round(min_dim * kFontSizeRatio + kFontSizeOffset);
     pixel_size = std::max(kFontPixelMin, std::min(pixel_size, kFontPixelMax));
     g_ui_scale = pixel_size / kUiScaleBase;
     g_display_configured = true;
@@ -896,10 +1373,11 @@ bool initialize(const char* ini_filename, const char* log_filename) {
     }
 
     create_icon_texture();
+    create_unixmod_logo_texture();
 
     g_console = std::make_unique<ImGuiConsole>("Drone Console", 256);
-    g_console->SetInputHint("ENTER MENU NUMBER HERE");
-    g_console->SetLineHandler(handle_control_menu_line);
+    g_console->SetInputHint("Enter command or menu number here");
+    g_console->SetLineHandler(handle_menu_line);
     g_console->System().RegisterCommand(
         "status", "Show the drone view backend status", []() {
             g_console->System().Log(csys::INFO)
@@ -925,24 +1403,15 @@ bool initialize(const char* ini_filename, const char* log_filename) {
         },
         csys::Arg<int>("fov"));
     g_console->System().RegisterCommand(
+        "main", "Open the main menu", []() { switch_to_main_menu(); });
+    g_console->System().RegisterCommand(
         "drone", "Open the numbered Drone View control menu", []() {
-            {
-                std::lock_guard<std::mutex> lock(g_menu_mutex);
-                g_menu_events.clear();
-            }
-            g_control_menu_index = 0;
-            g_control_menu_status.clear();
-            if (g_console) {
-                g_console->DeactivateInput();
-            }
-            g_control_menu_active.store(true, std::memory_order_relaxed);
+            switch_to_camera_menu();
         });
     g_console->System().Log(csys::INFO)
-        << "Drone Console ready. The control menu is open; type 'help' for "
-           "commands."
-        << csys::endl;
-    // Start with the drone control menu as the primary interface.
-    g_console->System().RunCommand("drone");
+        << "UnixMod menu ready. Type 'help' for commands." << csys::endl;
+    // Start with the main menu as the primary interface.
+    switch_to_main_menu();
 
     g_initialized.store(true, std::memory_order_release);
     return true;
@@ -982,6 +1451,9 @@ void frame() {
     apply_key_events();
     ImGui::NewFrame();
     draw_menu();
+    // ESP menu "Line" toggle drives the line overlay.
+    dv::line::set_line_enabled(g_esp_player_enabled[0]);
+    dv::line::render();
     ImGui::Render();
     g_text_input_wanted.store(io.WantTextInput, std::memory_order_relaxed);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -996,14 +1468,30 @@ void shutdown() {
     if (!g_initialized.load(std::memory_order_acquire)) {
         return;
     }
+    dv::line::shutdown();
     dv::soft_keyboard::destroy();
     destroy_icon_texture();
+    destroy_unixmod_logo_texture();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui::DestroyContext();
     g_console.reset();
     g_initialized.store(false, std::memory_order_release);
     g_text_input_wanted.store(false, std::memory_order_relaxed);
     g_console_view_active.store(false, std::memory_order_relaxed);
+    g_main_menu_active.store(false, std::memory_order_relaxed);
+    g_main_menu_index = 0;
+    g_main_menu_status.clear();
+    g_esp_menu_active.store(false, std::memory_order_relaxed);
+    g_esp_menu_index = 0;
+    g_esp_menu_tab = 0;
+    for (bool& enabled : g_esp_player_enabled) {
+        enabled = false;
+    }
+    for (bool& enabled : g_esp_monster_enabled) {
+        enabled = false;
+    }
+    g_minimap_enabled = false;
+    g_draft_info_enabled = false;
     g_control_menu_active.store(false, std::memory_order_relaxed);
     g_control_menu_index = 0;
     g_control_menu_status.clear();
@@ -1042,11 +1530,26 @@ void reset_for_context_loss() {
     // backend's GL objects leak with that context; this is safer than issuing
     // GL calls in the new context.
     g_icon_texture = 0;
+    g_unixmod_logo_texture = 0;
     ImGui::DestroyContext();
     g_console.reset();
     g_touch_active = false;
     g_text_input_wanted.store(false, std::memory_order_relaxed);
     g_console_view_active.store(false, std::memory_order_relaxed);
+    g_main_menu_active.store(false, std::memory_order_relaxed);
+    g_main_menu_index = 0;
+    g_main_menu_status.clear();
+    g_esp_menu_active.store(false, std::memory_order_relaxed);
+    g_esp_menu_index = 0;
+    g_esp_menu_tab = 0;
+    for (bool& enabled : g_esp_player_enabled) {
+        enabled = false;
+    }
+    for (bool& enabled : g_esp_monster_enabled) {
+        enabled = false;
+    }
+    g_minimap_enabled = false;
+    g_draft_info_enabled = false;
     g_control_menu_active.store(false, std::memory_order_relaxed);
     g_control_menu_index = 0;
     g_control_menu_status.clear();
@@ -1119,7 +1622,9 @@ bool text_input_wanted() {
 }
 
 bool menu_active() {
-    return g_control_menu_active.load(std::memory_order_relaxed);
+    return g_main_menu_active.load(std::memory_order_relaxed) ||
+           g_control_menu_active.load(std::memory_order_relaxed) ||
+           g_esp_menu_active.load(std::memory_order_relaxed);
 }
 
 void queue_menu_key(int imgui_key) {

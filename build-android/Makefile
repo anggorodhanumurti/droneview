@@ -598,6 +598,30 @@ src/backend/jni_onload.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/jni_onload.cpp.s
 .PHONY : src/backend/jni_onload.cpp.s
 
+src/backend/line_backend.o: src/backend/line_backend.cpp.o
+.PHONY : src/backend/line_backend.o
+
+# target to build an object file
+src/backend/line_backend.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/line_backend.cpp.o
+.PHONY : src/backend/line_backend.cpp.o
+
+src/backend/line_backend.i: src/backend/line_backend.cpp.i
+.PHONY : src/backend/line_backend.i
+
+# target to preprocess a source file
+src/backend/line_backend.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/line_backend.cpp.i
+.PHONY : src/backend/line_backend.cpp.i
+
+src/backend/line_backend.s: src/backend/line_backend.cpp.s
+.PHONY : src/backend/line_backend.s
+
+# target to generate assembly for a file
+src/backend/line_backend.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/line_backend.cpp.s
+.PHONY : src/backend/line_backend.cpp.s
+
 src/backend/overlay_hook.o: src/backend/overlay_hook.cpp.o
 .PHONY : src/backend/overlay_hook.o
 
@@ -759,6 +783,9 @@ help:
 	@echo "... src/backend/jni_onload.o"
 	@echo "... src/backend/jni_onload.i"
 	@echo "... src/backend/jni_onload.s"
+	@echo "... src/backend/line_backend.o"
+	@echo "... src/backend/line_backend.i"
+	@echo "... src/backend/line_backend.s"
 	@echo "... src/backend/overlay_hook.o"
 	@echo "... src/backend/overlay_hook.i"
 	@echo "... src/backend/overlay_hook.s"

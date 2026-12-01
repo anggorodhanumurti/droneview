@@ -24,6 +24,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/droneview.dir/src/backend/input_hook.cpp.o.d"
   "CMakeFiles/droneview.dir/src/backend/jni_onload.cpp.o"
   "CMakeFiles/droneview.dir/src/backend/jni_onload.cpp.o.d"
+  "CMakeFiles/droneview.dir/src/backend/line_backend.cpp.o"
+  "CMakeFiles/droneview.dir/src/backend/line_backend.cpp.o.d"
   "CMakeFiles/droneview.dir/src/backend/overlay_hook.cpp.o"
   "CMakeFiles/droneview.dir/src/backend/overlay_hook.cpp.o.d"
   "CMakeFiles/droneview.dir/src/backend/runtime.cpp.o"

@@ -58,8 +58,8 @@ constexpr float kIconDragThreshold = 4.0f;
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 6;
-constexpr int kEspPlayerItemCount = 8;
-constexpr int kEspMonsterItemCount = 5;
+constexpr int kEspPlayerItemCount = 7;
+constexpr int kEspMonsterItemCount = 4;
 bool g_collapsed = false;
 bool g_restore_position = false;
 float g_restore_x = 0.0f;
@@ -903,19 +903,17 @@ void draw_esp_menu() {
     static const char* const kPlayerLabels[] = {
         "1. Line",
         "2. Hero",
-        "3. Box",
-        "4. Health",
-        "5. Distance",
-        "6. Player CD Skill",
-        "7. Player CD Spell",
-        "8. Player Alert",
+        "3. Health",
+        "4. Distance",
+        "5. Player CD Skill",
+        "6. Player CD Spell",
+        "7. Player Alert",
     };
     static const char* const kMonsterLabels[] = {
         "1. Monster Name",
-        "2. Monster Box",
-        "3. Monster Health",
-        "4. Monster Hp number",
-        "5. Monster Alert",
+        "2. Monster Health",
+        "3. Monster Hp number",
+        "4. Monster Alert",
     };
 
     const bool player_tab = g_esp_menu_tab == 0;
@@ -940,7 +938,7 @@ void draw_esp_menu() {
                   &g_esp_menu_index, activate_esp_menu_item);
 
     ImGui::Separator();
-    ImGui::TextColored(dim, "j/k move  1-8 jump  0 back  q minimize");
+    ImGui::TextColored(dim, "j/k move  1-%d jump  0 back  q minimize", count);
 }
 
 void draw_unixmod_logo() {
@@ -1375,7 +1373,7 @@ bool initialize(const char* ini_filename, const char* log_filename) {
     create_unixmod_logo_texture();
 
     g_console = std::make_unique<ImGuiConsole>("Drone Console", 256);
-    g_console->SetInputHint("Enter command or menu number here");
+    g_console->SetInputHint("Tap menu or Enter command");
     g_console->SetLineHandler(handle_menu_line);
     g_console->System().RegisterCommand(
         "status", "Show the drone view backend status", []() {

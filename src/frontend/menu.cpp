@@ -15,6 +15,7 @@
 
 #include "app/platform/platform.h"
 #include "droneview/backend.h"
+#include "droneview/heroes_backend.h"
 #include "droneview/line_backend.h"
 
 #include "backend/soft_keyboard.h"
@@ -57,7 +58,7 @@ constexpr float kIconDragThreshold = 4.0f;
 constexpr float kUnixModLogoDisplayWidth = 142.0f;
 constexpr float kUnixModLogoDisplayHeight = 34.0f;
 constexpr int kMainMenuItemCount = 6;
-constexpr int kEspPlayerItemCount = 10;
+constexpr int kEspPlayerItemCount = 8;
 constexpr int kEspMonsterItemCount = 5;
 bool g_collapsed = false;
 bool g_restore_position = false;
@@ -903,13 +904,11 @@ void draw_esp_menu() {
         "1. Line",
         "2. Hero",
         "3. Box",
-        "4. Name",
-        "5. Health",
-        "6. Distance",
-        "7. Icon",
-        "8. Player CD Skill",
-        "9. Player CD Spell",
-        "10. Player Alert",
+        "4. Health",
+        "5. Distance",
+        "6. Player CD Skill",
+        "7. Player CD Spell",
+        "8. Player Alert",
     };
     static const char* const kMonsterLabels[] = {
         "1. Monster Name",
@@ -941,7 +940,7 @@ void draw_esp_menu() {
                   &g_esp_menu_index, activate_esp_menu_item);
 
     ImGui::Separator();
-    ImGui::TextColored(dim, "j/k move  1-9 jump  0 back  q minimize");
+    ImGui::TextColored(dim, "j/k move  1-8 jump  0 back  q minimize");
 }
 
 void draw_unixmod_logo() {
@@ -1454,6 +1453,9 @@ void frame() {
     // ESP menu "Line" toggle drives the line overlay.
     dv::line::set_line_enabled(g_esp_player_enabled[0]);
     dv::line::render();
+    // ESP menu "Hero" toggle drives the hero icon + name overlay.
+    dv::heroes::set_heroes_enabled(g_esp_player_enabled[1]);
+    dv::heroes::render();
     ImGui::Render();
     g_text_input_wanted.store(io.WantTextInput, std::memory_order_relaxed);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -1469,6 +1471,7 @@ void shutdown() {
         return;
     }
     dv::line::shutdown();
+    dv::heroes::shutdown();
     dv::soft_keyboard::destroy();
     destroy_icon_texture();
     destroy_unixmod_logo_texture();
@@ -1529,6 +1532,7 @@ void reset_for_context_loss() {
     // The old EGL context is gone, so GL deletion is invalid here. The
     // backend's GL objects leak with that context; this is safer than issuing
     // GL calls in the new context.
+    dv::heroes::reset_for_context_loss();
     g_icon_texture = 0;
     g_unixmod_logo_texture = 0;
     ImGui::DestroyContext();

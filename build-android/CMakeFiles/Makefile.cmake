@@ -8,9 +8,9 @@ set(CMAKE_DEPENDS_GENERATOR "Unix Makefiles")
 set(CMAKE_MAKEFILE_DEPENDS
   "CMakeCache.txt"
   "/data/data/com.termux/files/home/frida/droneview-menu/CMakeLists.txt"
-  "CMakeFiles/4.5.0/CMakeCCompiler.cmake"
-  "CMakeFiles/4.5.0/CMakeCXXCompiler.cmake"
-  "CMakeFiles/4.5.0/CMakeSystem.cmake"
+  "CMakeFiles/4.5.1/CMakeCCompiler.cmake"
+  "CMakeFiles/4.5.1/CMakeCXXCompiler.cmake"
+  "CMakeFiles/4.5.1/CMakeSystem.cmake"
   "/data/data/com.termux/files/home/frida/droneview-menu/cmake/toolchain-android-hostclang.cmake"
   "/data/data/com.termux/files/usr/share/cmake-4.5/Modules/CMakeCInformation.cmake"
   "/data/data/com.termux/files/usr/share/cmake-4.5/Modules/CMakeCXXInformation.cmake"

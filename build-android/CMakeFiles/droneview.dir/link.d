@@ -10,6 +10,7 @@ libcstatic.so: \
  CMakeFiles/droneview.dir/src/app/platform/platform_android.cpp.o \
  CMakeFiles/droneview.dir/src/backend/drone_backend.cpp.o \
  CMakeFiles/droneview.dir/src/backend/line_backend.cpp.o \
+ CMakeFiles/droneview.dir/src/backend/heroes_backend.cpp.o \
  CMakeFiles/droneview.dir/src/backend/initial_check.cpp.o \
  CMakeFiles/droneview.dir/src/backend/overlay_hook.cpp.o \
  CMakeFiles/droneview.dir/src/backend/input_hook.cpp.o \
@@ -54,6 +55,8 @@ CMakeFiles/droneview.dir/src/app/platform/platform_android.cpp.o:
 CMakeFiles/droneview.dir/src/backend/drone_backend.cpp.o:
 
 CMakeFiles/droneview.dir/src/backend/line_backend.cpp.o:
+
+CMakeFiles/droneview.dir/src/backend/heroes_backend.cpp.o:
 
 CMakeFiles/droneview.dir/src/backend/initial_check.cpp.o:
 

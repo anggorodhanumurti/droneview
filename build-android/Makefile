@@ -44,9 +44,6 @@ cmake_force:
 #=============================================================================
 # Set environment variables for the build.
 
-# Prefix for USES_TERMINAL recipes under output sync.
-CMAKE_USES_TERMINAL_PREFIX =
-
 # The shell in which to execute make rules.
 SHELL = /data/data/com.termux/files/usr/bin/sh
 
@@ -81,7 +78,7 @@ edit_cache/fast: edit_cache
 # Special rule for the target rebuild_cache
 rebuild_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running CMake to regenerate build system..."
-	$(CMAKE_USES_TERMINAL_PREFIX)/data/data/com.termux/files/usr/bin/cmake --regenerate-during-build -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
+	/data/data/com.termux/files/usr/bin/cmake --regenerate-during-build -S$(CMAKE_SOURCE_DIR) -B$(CMAKE_BINARY_DIR)
 .PHONY : rebuild_cache
 
 # Special rule for the target rebuild_cache
@@ -526,6 +523,30 @@ src/backend/entry.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/entry.cpp.s
 .PHONY : src/backend/entry.cpp.s
 
+src/backend/heroes_backend.o: src/backend/heroes_backend.cpp.o
+.PHONY : src/backend/heroes_backend.o
+
+# target to build an object file
+src/backend/heroes_backend.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/heroes_backend.cpp.o
+.PHONY : src/backend/heroes_backend.cpp.o
+
+src/backend/heroes_backend.i: src/backend/heroes_backend.cpp.i
+.PHONY : src/backend/heroes_backend.i
+
+# target to preprocess a source file
+src/backend/heroes_backend.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/heroes_backend.cpp.i
+.PHONY : src/backend/heroes_backend.cpp.i
+
+src/backend/heroes_backend.s: src/backend/heroes_backend.cpp.s
+.PHONY : src/backend/heroes_backend.s
+
+# target to generate assembly for a file
+src/backend/heroes_backend.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/droneview.dir/build.make CMakeFiles/droneview.dir/src/backend/heroes_backend.cpp.s
+.PHONY : src/backend/heroes_backend.cpp.s
+
 src/backend/initial_check.o: src/backend/initial_check.cpp.o
 .PHONY : src/backend/initial_check.o
 
@@ -774,6 +795,9 @@ help:
 	@echo "... src/backend/entry.o"
 	@echo "... src/backend/entry.i"
 	@echo "... src/backend/entry.s"
+	@echo "... src/backend/heroes_backend.o"
+	@echo "... src/backend/heroes_backend.i"
+	@echo "... src/backend/heroes_backend.s"
 	@echo "... src/backend/initial_check.o"
 	@echo "... src/backend/initial_check.i"
 	@echo "... src/backend/initial_check.s"
